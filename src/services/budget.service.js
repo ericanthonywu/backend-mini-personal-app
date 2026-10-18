@@ -515,6 +515,234 @@ const budgetService = {
       },
     });
   },
+
+  /**
+   * Calendar view data for expenses across daily, monthly, and yearly granularities.
+   * - Daily: see daily expenses, transaction count, transactions list, month's daily average
+   * - Monthly: see monthly expenses, month total, calendar grid days with totals, active days, highest day
+   * - Yearly: see yearly total and average monthly expense (avg monthly), 12-month breakdown
+   *
+   * @param {Object} [params]
+   * @param {'daily'|'monthly'|'yearly'} [params.mode='monthly']
+   * @param {string} [params.date] - YYYY-MM-DD
+   * @param {number|string} [params.year]
+   * @param {number|string} [params.month] - 1..12
+   * @returns {Promise<Object>}
+   */
+  async getCalendarData({ mode = 'monthly', date, year, month } = {}) {
+    const MONTH_NAMES = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ];
+    const MONTH_SHORTS = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+
+    const now = nowWIB();
+
+    if (mode === 'daily') {
+      const targetM = date ? moment.tz(date, 'YYYY-MM-DD', TZ).startOf('day') : now.clone().startOf('day');
+      const dateStr = targetM.format('YYYY-MM-DD');
+
+      const startOfDay = targetM.toDate();
+      const endOfDay   = targetM.clone().endOf('day').toDate();
+
+      const startOfMonth = targetM.clone().startOf('month').toDate();
+      const endOfMonth   = targetM.clone().endOf('month').toDate();
+
+      const [dailySummary, dailyTxs, monthTotal] = await Promise.all([
+        transactionRepository.findDailySummary(startOfDay, endOfDay, 100),
+        transactionRepository.findAll({
+          dateFrom: startOfDay,
+          dateTo: endOfDay,
+          isIgnored: false,
+          limit: 100,
+          sortBy: 'date',
+          sortOrder: 'desc',
+        }),
+        transactionRepository.sumAmount(startOfMonth, endOfMonth, true),
+      ]);
+
+      const daysInMonth = targetM.daysInMonth();
+      const isCurrentMonth = targetM.year() === now.year() && targetM.month() === now.month();
+      const elapsedDaysInMonth = isCurrentMonth ? Math.max(1, now.date()) : daysInMonth;
+      const monthDailyAverage = Math.round(monthTotal / elapsedDaysInMonth);
+
+      return {
+        mode: 'daily',
+        date: dateStr,
+        dayOfWeek: targetM.isoWeekday(), // 1=Mon, 7=Sun
+        dayName: targetM.format('dddd'),
+        formattedDate: `${targetM.date()} ${MONTH_NAMES[targetM.month()]} ${targetM.year()}`,
+        totalSpent: dailySummary.totalSpent,
+        realSpent: dailySummary.realSpent,
+        transactionCount: dailyTxs.total,
+        monthDailyAverage,
+        monthTotal,
+        transactions: dailyTxs.data,
+      };
+    }
+
+    if (mode === 'yearly') {
+      const targetYear = parseInt(year, 10) || now.year();
+      const monthlyRows = await transactionRepository.findMonthlyTotals(targetYear);
+      const monthlyMap = Object.fromEntries(monthlyRows.map((r) => [r.month, r]));
+
+      const isCurrentYear = targetYear === now.year();
+      const elapsedMonths = isCurrentYear ? Math.max(1, now.month() + 1) : 12;
+
+      let totalSpent = 0;
+      let totalTransactions = 0;
+      let highestMonth = null;
+      let lowestMonth = null;
+
+      const months = Array.from({ length: 12 }, (_, i) => {
+        const m = i + 1;
+        const row = monthlyMap[m];
+        const spent = row ? row.realSpent : 0;
+        const txCount = row ? (row.count || 0) : 0;
+
+        totalSpent += spent;
+        totalTransactions += txCount;
+
+        return {
+          month: m,
+          monthName: MONTH_NAMES[i],
+          shortName: MONTH_SHORTS[i],
+          totalSpent: spent,
+          transactionCount: txCount,
+        };
+      });
+
+      // Calculate average monthly spent ("yearly see avg monthly")
+      const averageMonthlySpent = Math.round(totalSpent / elapsedMonths);
+
+      // Find highest & lowest month among elapsed months
+      for (let i = 0; i < elapsedMonths; i++) {
+        const mItem = months[i];
+        if (!highestMonth || mItem.totalSpent > highestMonth.amount) {
+          highestMonth = {
+            month: mItem.month,
+            monthName: mItem.monthName,
+            amount: mItem.totalSpent,
+          };
+        }
+        if (!lowestMonth || mItem.totalSpent < lowestMonth.amount) {
+          lowestMonth = {
+            month: mItem.month,
+            monthName: mItem.monthName,
+            amount: mItem.totalSpent,
+          };
+        }
+      }
+
+      // Add difference from average for each month
+      const monthsWithComparison = months.map((m) => {
+        const diffFromAvg = m.totalSpent - averageMonthlySpent;
+        const ratio = averageMonthlySpent > 0 ? (m.totalSpent / averageMonthlySpent) : 0;
+        return {
+          ...m,
+          diffFromAvg,
+          ratioToAvg: Math.round(ratio * 100) / 100,
+        };
+      });
+
+      return {
+        mode: 'yearly',
+        year: targetYear,
+        totalSpent,
+        transactionCount: totalTransactions,
+        elapsedMonths,
+        averageMonthlySpent,
+        highestMonth: highestMonth && highestMonth.amount > 0 ? highestMonth : null,
+        lowestMonth: lowestMonth ? lowestMonth : null,
+        months: monthsWithComparison,
+      };
+    }
+
+    // Default mode: 'monthly'
+    const targetYear = parseInt(year, 10) || now.year();
+    const targetMonth = parseInt(month, 10) || (now.month() + 1);
+
+    const monthStr = String(targetMonth).padStart(2, '0');
+    const firstDayOfMonth = moment.tz(`${targetYear}-${monthStr}-01`, 'YYYY-MM-DD', TZ).startOf('day');
+    const lastDayOfMonth  = firstDayOfMonth.clone().endOf('month').endOf('day');
+    const daysInMonth     = firstDayOfMonth.daysInMonth();
+
+    const [dailyTotals, monthTxs] = await Promise.all([
+      transactionRepository.findDailyTotals(firstDayOfMonth.toDate(), lastDayOfMonth.toDate()),
+      transactionRepository.findAll({
+        dateFrom: firstDayOfMonth.toDate(),
+        dateTo: lastDayOfMonth.toDate(),
+        isIgnored: false,
+        limit: 500,
+        sortBy: 'date',
+        sortOrder: 'desc',
+      }),
+    ]);
+
+    const dailyMap = Object.fromEntries(dailyTotals.map((d) => [d.date, d]));
+
+    // Group transactions by date for quick lookup
+    const txsByDate = {};
+    for (const tx of monthTxs.data) {
+      const dKey = moment.tz(tx.transaction_date, TZ).format('YYYY-MM-DD');
+      if (!txsByDate[dKey]) txsByDate[dKey] = [];
+      txsByDate[dKey].push(tx);
+    }
+
+    let totalSpent = 0;
+    let activeDays = 0;
+    let highestDay = null;
+
+    const days = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dStr = `${targetYear}-${monthStr}-${String(d).padStart(2, '0')}`;
+      const dayMoment = moment.tz(dStr, 'YYYY-MM-DD', TZ);
+      const spent = dailyMap[dStr]?.realSpent || 0;
+      const dayTxs = txsByDate[dStr] || [];
+
+      totalSpent += spent;
+      if (spent > 0) activeDays++;
+
+      if (spent > 0 && (!highestDay || spent > highestDay.amount)) {
+        highestDay = {
+          date: dStr,
+          day: d,
+          amount: spent,
+        };
+      }
+
+      days.push({
+        date: dStr,
+        day: d,
+        dayOfWeek: dayMoment.isoWeekday(), // 1=Mon, 7=Sun
+        totalSpent: spent,
+        transactionCount: dayTxs.length,
+      });
+    }
+
+    const isCurrentMonth = targetYear === now.year() && targetMonth === (now.month() + 1);
+    const elapsedDays = isCurrentMonth ? Math.max(1, Math.min(now.date(), daysInMonth)) : daysInMonth;
+    const averageDailySpent = Math.round(totalSpent / elapsedDays);
+
+    return {
+      mode: 'monthly',
+      year: targetYear,
+      month: targetMonth,
+      monthName: MONTH_NAMES[targetMonth - 1],
+      formattedMonthYear: `${MONTH_NAMES[targetMonth - 1]} ${targetYear}`,
+      totalSpent,
+      transactionCount: monthTxs.total,
+      activeDays,
+      elapsedDays,
+      averageDailySpent,
+      highestDay,
+      days,
+      transactions: monthTxs.data,
+    };
+  },
 };
 
 module.exports = budgetService;

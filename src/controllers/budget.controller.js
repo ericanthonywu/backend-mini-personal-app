@@ -141,6 +141,24 @@ const budgetController = {
       next(err);
     }
   },
+
+  /**
+   * GET /api/budget/calendar
+   * Query params:
+   *   mode: 'daily' | 'monthly' | 'yearly' (default 'monthly')
+   *   date: YYYY-MM-DD (for daily mode)
+   *   year: YYYY (for monthly & yearly modes)
+   *   month: 1..12 (for monthly mode)
+   */
+  async getCalendar(req, res, next) {
+    try {
+      const { mode = 'monthly', date, year, month } = req.query;
+      const data = await budgetService.getCalendarData({ mode, date, year, month });
+      return res.status(200).json(data);
+    } catch (err) {
+      next(err);
+    }
+  },
 };
 
 module.exports = budgetController;
