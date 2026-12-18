@@ -2,6 +2,7 @@
 
 const { Router } = require('express');
 const authMiddleware = require('../middlewares/auth.middleware');
+const widgetAuthMiddleware = require('../middlewares/widget-auth.middleware');
 
 const authController = require('../controllers/auth.controller');
 const pollController = require('../controllers/poll.controller');
@@ -16,6 +17,9 @@ const router = Router();
 
 // --- Public routes ---
 router.post('/auth/login', ...authController.login);
+
+// --- Read-only widget route (accepts dedicated GARMIN_WIDGET_TOKEN or JWT) ---
+router.get('/widget/summary', widgetAuthMiddleware, budgetController.getWidgetSummary);
 
 // --- Protected routes (JWT required) ---
 router.use(authMiddleware);

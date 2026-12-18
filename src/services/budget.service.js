@@ -2,6 +2,7 @@
 
 const moment = require('moment-timezone');
 const transactionRepository = require('../repositories/transaction.repository');
+const alertRepository = require('../repositories/alert.repository');
 const aiService = require('./ai.service');
 const env = require('../config/env');
 
@@ -14,6 +15,23 @@ const TZ = 'Asia/Jakarta'; // WIB (UTC+7)
  */
 function nowWIB() {
   return moment().tz(TZ);
+}
+
+/**
+ * Build compact period metrics for lightweight widget consumers.
+ *
+ * @param {number} realSpent
+ * @param {number} budget
+ * @returns {{ realSpent: number, budget: number, percentUsed: number, isOverBudget: boolean }}
+ */
+function buildWidgetPeriod(realSpent, budget) {
+  const percentUsed = budget > 0 ? Math.min(100, Math.round((realSpent / budget) * 100)) : 0;
+  return {
+    realSpent,
+    budget,
+    percentUsed,
+    isOverBudget: realSpent > budget,
+  };
 }
 
 /**
@@ -83,6 +101,38 @@ const budgetService = {
         isOverBudget: ccReal > env.MONTHLY_BUDGET,
         cycleLabel,
       },
+    };
+  },
+
+  /**
+   * Returns a compact single-payload summary (< 500 bytes) for smartwatch widgets.
+   * Combines today's spending, week/month/credit-card budget status, and unresolved alert count.
+   *
+   * @returns {Promise<Object>}
+   */
+  async getWidgetSummary() {
+    const today = nowWIB();
+    const todayStart = today.clone().startOf('day').toDate();
+    const todayEnd = today.clone().endOf('day').toDate();
+    const { weekStart, weekEnd } = budgetService.getCurrentWeekRange();
+    const { monthStart, monthEnd } = budgetService.getCurrentMonthRange();
+    const { ccStart, ccEnd } = budgetService.getCreditCardCycleRange();
+
+    const [todayReal, weekReal, monthReal, ccReal, alertCount] = await Promise.all([
+      transactionRepository.sumAmount(todayStart, todayEnd, true),
+      transactionRepository.sumAmount(weekStart, weekEnd, true),
+      transactionRepository.sumAmount(monthStart, monthEnd, true),
+      transactionRepository.sumAmount(ccStart, ccEnd, true),
+      alertRepository.countUnresolved(),
+    ]);
+
+    return {
+      today: { realSpent: todayReal },
+      week: buildWidgetPeriod(weekReal, env.WEEKLY_BUDGET),
+      month: buildWidgetPeriod(monthReal, env.MONTHLY_BUDGET),
+      creditCard: buildWidgetPeriod(ccReal, env.MONTHLY_BUDGET),
+      alertCount,
+      updatedAt: today.format(),
     };
   },
 

@@ -17,6 +17,19 @@ const budgetController = {
   },
 
   /**
+   * GET /api/widget/summary
+   * Returns compact budget & today spending summary for smartwatch/wearable widgets.
+   */
+  async getWidgetSummary(req, res, next) {
+    try {
+      const summary = await budgetService.getWidgetSummary();
+      return res.status(200).json(summary);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
    * GET /api/budget/chart
    * Returns daily spending data for current week and month for charts.
    */

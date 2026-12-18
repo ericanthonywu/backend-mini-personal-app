@@ -33,6 +33,7 @@ const env = {
   AUTH_PIN: process.env.AUTH_PIN || '1234',
   JWT_SECRET: process.env.JWT_SECRET || 'dev-secret-change-in-production',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '30d',
+  GARMIN_WIDGET_TOKEN: process.env.GARMIN_WIDGET_TOKEN || '',
 
   // Server
   PORT: parseInt(process.env.PORT || '3000', 10),
