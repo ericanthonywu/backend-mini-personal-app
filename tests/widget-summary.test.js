@@ -59,6 +59,10 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
         { merchant: 'SHOPEEFOOD VERY LONG MERCHANT NAME', amount: 42000, date: '18/12' },
         { merchant: 'STARBUCKS', amount: 65000, date: '17/12' },
       ]);
+      const sleepSpy = jest.spyOn(budgetService, 'getLatestSleep').mockResolvedValue({
+        bedtime: '01:15',
+        wakeTime: '09:50',
+      });
 
       const summary = await budgetService.getWidgetSummary();
 
@@ -68,6 +72,7 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
       }
       expect(alertSpy).toHaveBeenCalledTimes(1);
       expect(recentSpy).toHaveBeenCalledWith(4);
+      expect(sleepSpy).toHaveBeenCalledTimes(1);
 
       expect(summary).toEqual({
         today: { realSpent: 125000 },
@@ -79,6 +84,7 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
           { merchant: 'SHOPEEFOOD VERY LO', amount: 42000, date: '18/12' },
           { merchant: 'STARBUCKS', amount: 65000, date: '17/12' },
         ],
+        sleep: { bedtime: '01:15', wakeTime: '09:50' },
         updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/),
       });
 
@@ -98,6 +104,7 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
         .mockResolvedValueOnce(5000000);
       jest.spyOn(alertRepository, 'countUnresolved').mockResolvedValue(0);
       jest.spyOn(transactionRepository, 'findRecentNonIgnored').mockResolvedValue([]);
+      jest.spyOn(budgetService, 'getLatestSleep').mockResolvedValue(null);
 
       const summary = await budgetService.getWidgetSummary();
 

@@ -47,6 +47,9 @@ const env = {
   NTFY_URL: process.env.NTFY_URL || 'https://ntfy.sh',
   NTFY_TOPIC: process.env.NTFY_TOPIC || 'bca_expense_tracker_eric',
 
+  // Garmin Momcare (local sleep telemetry service)
+  MOMCARE_API_URL: process.env.MOMCARE_API_URL || 'http://127.0.0.1:3002',
+
   get isDev() {
     return this.NODE_ENV === 'development';
   },

@@ -1,6 +1,8 @@
 'use strict';
 
 const moment = require('moment-timezone');
+const http = require('http');
+const https = require('https');
 const transactionRepository = require('../repositories/transaction.repository');
 const alertRepository = require('../repositories/alert.repository');
 const aiService = require('./ai.service');
@@ -32,6 +34,57 @@ function buildWidgetPeriod(realSpent, budget) {
     percentUsed,
     isOverBudget: realSpent > budget,
   };
+}
+
+/**
+ * Fetch last night's bedtime & wakeTime from local garmin-momcare service.
+ * Fails gracefully (returns null) so expense widget summary is never blocked.
+ *
+ * @returns {Promise<{ bedtime: string|null, wakeTime: string|null }|null>}
+ */
+function fetchMomcareSleep() {
+  if (!env.MOMCARE_API_URL) {
+    return Promise.resolve(null);
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const targetUrl = new URL('/api/dashboard', env.MOMCARE_API_URL);
+      const client = targetUrl.protocol === 'https:' ? https : http;
+      const req = client.get(targetUrl, { timeout: 1500 }, (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          return resolve(null);
+        }
+        let raw = '';
+        res.on('data', (chunk) => {
+          raw += chunk;
+        });
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(raw);
+            const payload = parsed && (parsed.data || parsed);
+            const bedtime = payload && typeof payload.bedtime === 'string' ? payload.bedtime : null;
+            const wakeTime = payload && typeof payload.wakeTime === 'string' ? payload.wakeTime : null;
+            if (!bedtime && !wakeTime) {
+              return resolve(null);
+            }
+            return resolve({ bedtime, wakeTime });
+          } catch (_) {
+            return resolve(null);
+          }
+        });
+      });
+
+      req.on('timeout', () => {
+        req.destroy();
+        resolve(null);
+      });
+      req.on('error', () => resolve(null));
+    } catch (_) {
+      resolve(null);
+    }
+  });
 }
 
 /**
@@ -105,8 +158,18 @@ const budgetService = {
   },
 
   /**
-   * Returns a compact single-payload summary (< 500 bytes) for smartwatch widgets.
-   * Combines today's spending, week/month/credit-card budget status, and unresolved alert count.
+   * Wrapper to fetch latest sleep bedtime & wakeTime from garmin-momcare (mockable in tests).
+   *
+   * @returns {Promise<{ bedtime: string|null, wakeTime: string|null }|null>}
+   */
+  async getLatestSleep() {
+    return fetchMomcareSleep();
+  },
+
+  /**
+   * Returns a compact single-payload summary (< 1 KB) for smartwatch widgets & watch faces.
+   * Combines today's spending, week/month/credit-card budget status, alert count,
+   * latest non-ignored transactions, and last night's sleep bedtime/wakeTime.
    *
    * @returns {Promise<Object>}
    */
@@ -118,13 +181,14 @@ const budgetService = {
     const { monthStart, monthEnd } = budgetService.getCurrentMonthRange();
     const { ccStart, ccEnd } = budgetService.getCreditCardCycleRange();
 
-    const [todayReal, weekReal, monthReal, ccReal, alertCount, recentTransactions] = await Promise.all([
+    const [todayReal, weekReal, monthReal, ccReal, alertCount, recentTransactions, sleep] = await Promise.all([
       transactionRepository.sumAmount(todayStart, todayEnd, true),
       transactionRepository.sumAmount(weekStart, weekEnd, true),
       transactionRepository.sumAmount(monthStart, monthEnd, true),
       transactionRepository.sumAmount(ccStart, ccEnd, true),
       alertRepository.countUnresolved(),
       transactionRepository.findRecentNonIgnored(4),
+      budgetService.getLatestSleep(),
     ]);
 
     return {
@@ -138,6 +202,7 @@ const budgetService = {
         amount: tx.amount,
         date: tx.date,
       })),
+      sleep,
       updatedAt: today.format(),
     };
   },
