@@ -462,7 +462,7 @@ const budgetService = {
       return {
         dateFrom: from,
         dateTo: to,
-        label: 'Kustom',
+        label: 'Custom',
       };
     }
 
@@ -473,7 +473,7 @@ const budgetService = {
         return {
           dateFrom: now.clone().startOf('isoWeek').toDate(),
           dateTo: now.clone().endOf('isoWeek').toDate(),
-          label: 'Minggu Ini',
+          label: 'This Week',
         };
       case 'last_month': {
         const lastM = now.clone().subtract(1, 'month');
@@ -487,7 +487,7 @@ const budgetService = {
         return {
           dateFrom: now.clone().subtract(2, 'months').startOf('month').toDate(),
           dateTo: now.clone().endOf('month').toDate(),
-          label: '3 Bulan Terakhir',
+          label: 'Last 3 Months',
         };
       case 'year':
         return {
@@ -499,7 +499,7 @@ const budgetService = {
         return {
           dateFrom: undefined,
           dateTo: undefined,
-          label: 'Semua Waktu',
+          label: 'All Time',
         };
       case 'credit_card':
       case 'cc': {
@@ -507,7 +507,7 @@ const budgetService = {
         return {
           dateFrom: ccStart,
           dateTo: ccEnd,
-          label: `Tagihan KK (${cycleLabel})`,
+          label: `CC Bill (${cycleLabel})`,
         };
       }
       case 'month':
@@ -652,12 +652,12 @@ const budgetService = {
    */
   async getCalendarData({ mode = 'monthly', date, year, month } = {}) {
     const MONTH_NAMES = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
     ];
     const MONTH_SHORTS = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
 
     const now = nowWIB();

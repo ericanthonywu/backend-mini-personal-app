@@ -140,7 +140,7 @@ const budgetController = {
     try {
       const { message, history = [], period = 'month' } = req.body;
       if (!message || typeof message !== 'string' || !message.trim()) {
-        return res.status(400).json({ error: 'Pesan pertanyaan wajib diisi (message is required)' });
+        return res.status(400).json({ error: 'Message is required' });
       }
 
       const data = await budgetService.chatWithAdvisor({

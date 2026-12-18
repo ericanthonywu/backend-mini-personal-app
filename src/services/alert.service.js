@@ -20,10 +20,10 @@ exports.createParseFailureAlert = async ({ emailMessageId, htmlSnippet, missingF
   const fields = (missingFields || []).join(', ') || 'unknown';
   return alertRepository.create({
     type: 'parse_failure',
-    title: 'Email gagal di-parse',
+    title: 'Email Parse Failed',
     message:
-      `Email ${emailMessageId || 'unknown'} tidak bisa diproses. ` +
-      `Field yang hilang: ${fields}. Perlu investigasi manual.`,
+      `Email ${emailMessageId || 'unknown'} could not be parsed. ` +
+      `Missing fields: ${fields}. Manual review required.`,
     metadata: {
       emailMessageId: emailMessageId || null,
       // Cap HTML snippet at 1 KB — enough to diagnose format changes, not bloat the DB
@@ -76,7 +76,7 @@ exports.resolveAll = async () => alertRepository.resolveAll();
  * @returns {Promise<Object>}
  */
 exports.createPollFailureAlert = async ({ error, details } = {}) => {
-  const message = error || 'Gagal memeriksa email transaksi BCA. Cek koneksi internet atau kredensial.';
+  const message = error || 'Failed to check BCA transaction emails. Please verify your connection or credentials.';
   const existing = await alertRepository.findUnresolvedByType('poll_failure');
 
   if (existing && existing.length > 0) {
@@ -93,7 +93,7 @@ exports.createPollFailureAlert = async ({ error, details } = {}) => {
 
   return alertRepository.create({
     type: 'poll_failure',
-    title: 'Gagal Memeriksa Email',
+    title: 'Email Sync Failed',
     message,
     metadata: {
       details: details || {},

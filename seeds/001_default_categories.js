@@ -7,6 +7,7 @@ const DEFAULT_CATEGORIES = [
   { name: 'Online Shopping', color: '#4ECDC4' },
   { name: 'Online Groceries', color: '#45B7D1' },
   { name: 'Offline Groceries', color: '#96CEB4' },
+  { name: 'Travel', color: '#FF9F43' },
   { name: 'Others', color: '#95A5A6' },
 ];
 

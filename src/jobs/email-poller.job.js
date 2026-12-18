@@ -57,7 +57,7 @@ async function runPoll() {
 
     // Create or update a poll-failure alert so mobile app displays the warning banner
     await alertService.createPollFailureAlert({
-      error: `Gagal memeriksa email transaksi: ${err.message}`,
+      error: `Failed to check transaction emails: ${err.message}`,
     }).catch(() => {});
 
     throw err;
@@ -172,7 +172,7 @@ function startRealtimeListener() {
   idleClient.on('error', (err) => {
     console.error('[email-listener] IMAP socket error:', err.message);
     alertService.createPollFailureAlert({
-      error: `Koneksi IMAP terputus: ${err.message}`,
+      error: `IMAP connection lost: ${err.message}`,
     }).catch(() => {});
     scheduleReconnect();
   });

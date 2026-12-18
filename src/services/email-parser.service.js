@@ -9,6 +9,7 @@ const categoryRepository = require('../repositories/category.repository');
 const alertService = require('./alert.service');
 const aiService = require('./ai.service');
 const notificationService = require('./notification.service');
+const travelService = require('./travel.service');
 
 const DEFAULT_ALLOWED_SENDERS = [
   'kartukreditbca@bca.co.id',
@@ -61,6 +62,14 @@ const emailParserService = {
     let inserted = 0;
     let skipped = 0;
 
+    // Check Travel Mode once per poll batch so all incoming expenses route to Travel when enabled
+    let travelMode = null;
+    try {
+      travelMode = await travelService.getTravelMode();
+    } catch (tmErr) {
+      console.warn('[email-parser] Could not read travel mode setting:', tmErr.message);
+    }
+
     for (const email of emails) {
       // Ensure the email subject contains Credit Card Transaction Notification
       const subject = email.subject || '';
@@ -104,31 +113,44 @@ const emailParserService = {
         continue;
       }
 
-      // 1. Auto-categorize based on merchant rules
-      const rule = await merchantRuleRepository.findMatchingRule(parsed.merchant);
-      let categoryId = rule ? rule.category_id : null;
+      let categoryId = null;
       let categoryName = null;
+      let notes = parsed.notes;
 
-      // 2. If no matching merchant rule, auto-categorize using Gemini AI
-      if (!categoryId) {
-        try {
-          const allCategories = await categoryRepository.findAll();
-          const aiResult = await aiService.categorizeTransaction({
-            merchant: parsed.merchant,
-            amount: parsed.amount,
-            transactionType: parsed.transactionType,
-            notes: parsed.notes,
-            rawEmailSnippet: email.html || email.textAsHtml || '',
-            categories: allCategories,
-          });
+      if (travelMode && travelMode.enabled && travelMode.categoryId) {
+        // Travel Mode active — route directly to Travel and bypass merchant rules & AI categorization
+        categoryId = travelMode.categoryId;
+        categoryName = travelMode.categoryName || 'Travel';
+        if (travelMode.tripName) {
+          notes = `[${travelMode.tripName}] ${parsed.notes}`;
+        }
+        console.log(`[email-parser] Travel Mode active — routed "${parsed.merchant}" directly to ${categoryName}`);
+      } else {
+        // 1. Auto-categorize based on merchant rules
+        const rule = await merchantRuleRepository.findMatchingRule(parsed.merchant);
+        categoryId = rule ? rule.category_id : null;
 
-          if (aiResult && aiResult.categoryId) {
-            categoryId = aiResult.categoryId;
-            categoryName = aiResult.categoryName;
-            console.log(`[email-parser] AI auto-categorized "${parsed.merchant}" -> ${aiResult.categoryName} (${aiResult.reasoning})`);
+        // 2. If no matching merchant rule, auto-categorize using Gemini AI
+        if (!categoryId) {
+          try {
+            const allCategories = await categoryRepository.findAll();
+            const aiResult = await aiService.categorizeTransaction({
+              merchant: parsed.merchant,
+              amount: parsed.amount,
+              transactionType: parsed.transactionType,
+              notes: parsed.notes,
+              rawEmailSnippet: email.html || email.textAsHtml || '',
+              categories: allCategories,
+            });
+
+            if (aiResult && aiResult.categoryId) {
+              categoryId = aiResult.categoryId;
+              categoryName = aiResult.categoryName;
+              console.log(`[email-parser] AI auto-categorized "${parsed.merchant}" -> ${aiResult.categoryName} (${aiResult.reasoning})`);
+            }
+          } catch (aiErr) {
+            console.warn('[email-parser] AI categorization skipped due to error:', aiErr.message);
           }
-        } catch (aiErr) {
-          console.warn('[email-parser] AI categorization skipped due to error:', aiErr.message);
         }
       }
 
@@ -137,7 +159,7 @@ const emailParserService = {
         transactionDate: parsed.transactionDate,
         merchant: parsed.merchant,
         transactionType: parsed.transactionType,
-        notes: parsed.notes,
+        notes,
         categoryId,
         emailMessageId: email.messageId,
       });

@@ -639,6 +639,117 @@ const transactionRepository = {
       .returning('*');
     return row;
   },
+
+  /**
+   * Get monthly spending totals for a specific category in a given year, net of splits.
+   *
+   * @param {string} categoryId
+   * @param {number} year
+   * @returns {Promise<Array<{ month: number, totalSpent: number, count: number }>>}
+   */
+  async findMonthlyTotalsByCategory(categoryId, year) {
+    const yearStart = moment.tz(`${year}-01-01 00:00:00`, 'YYYY-MM-DD HH:mm:ss', TZ).toDate();
+    const yearEnd = moment.tz(`${year}-12-31 23:59:59.999`, 'YYYY-MM-DD HH:mm:ss.SSS', TZ).toDate();
+
+    const rows = await db('transactions as t')
+      .leftJoin(getSplitsSubquery(), 't.id', 'ts.transaction_id')
+      .where('t.category_id', categoryId)
+      .where('t.is_ignored', false)
+      .whereBetween('t.transaction_date', [yearStart, yearEnd])
+      .select(
+        db.raw('EXTRACT(MONTH FROM t.transaction_date)::int AS month_num'),
+        db.raw('COALESCE(SUM(t.amount - COALESCE(ts.total_split, 0)), 0) AS total_spent'),
+        db.raw('COUNT(t.id)::int AS tx_count')
+      )
+      .groupByRaw('EXTRACT(MONTH FROM t.transaction_date)::int')
+      .orderBy('month_num', 'asc');
+
+    return rows.map((r) => ({
+      month: parseInt(r.month_num, 10),
+      totalSpent: parseInt(r.total_spent || '0', 10),
+      count: parseInt(r.tx_count || '0', 10),
+    }));
+  },
+
+  /**
+   * Get yearly spending totals across all years for a specific category, net of splits.
+   *
+   * @param {string} categoryId
+   * @returns {Promise<Array<{ year: number, totalSpent: number, count: number, activeMonths: number }>>}
+   */
+  async findYearlyTotalsByCategory(categoryId) {
+    const rows = await db('transactions as t')
+      .leftJoin(getSplitsSubquery(), 't.id', 'ts.transaction_id')
+      .where('t.category_id', categoryId)
+      .where('t.is_ignored', false)
+      .select(
+        db.raw('EXTRACT(YEAR FROM t.transaction_date)::int AS year_num'),
+        db.raw('COALESCE(SUM(t.amount - COALESCE(ts.total_split, 0)), 0) AS total_spent'),
+        db.raw('COUNT(t.id)::int AS tx_count'),
+        db.raw('COUNT(DISTINCT EXTRACT(MONTH FROM t.transaction_date)::int)::int AS active_months')
+      )
+      .groupByRaw('EXTRACT(YEAR FROM t.transaction_date)::int')
+      .orderBy('year_num', 'asc');
+
+    return rows.map((r) => ({
+      year: parseInt(r.year_num, 10),
+      totalSpent: parseInt(r.total_spent || '0', 10),
+      count: parseInt(r.tx_count || '0', 10),
+      activeMonths: parseInt(r.active_months || '0', 10),
+    }));
+  },
+
+  /**
+   * Find top merchants for a specific category within an optional date range, net of splits.
+   *
+   * @param {{ categoryId: string, dateFrom?: Date, dateTo?: Date, limit?: number }} params
+   * @returns {Promise<Array<{ merchant: string, totalSpent: number, count: number }>>}
+   */
+  async findTopMerchantsByCategory({ categoryId, dateFrom, dateTo, limit = 5 }) {
+    const query = db('transactions as t')
+      .leftJoin(getSplitsSubquery(), 't.id', 'ts.transaction_id')
+      .where('t.category_id', categoryId)
+      .where('t.is_ignored', false)
+      .select('t.merchant')
+      .select(
+        db.raw('COALESCE(SUM(t.amount - COALESCE(ts.total_split, 0)), 0) AS total_spent'),
+        db.raw('COUNT(t.id)::int AS count')
+      );
+
+    if (dateFrom) query.where('t.transaction_date', '>=', dateFrom);
+    if (dateTo) query.where('t.transaction_date', '<=', dateTo);
+
+    const rows = await query
+      .groupBy('t.merchant')
+      .orderByRaw('SUM(t.amount - COALESCE(ts.total_split, 0)) DESC')
+      .limit(limit);
+
+    return rows.map((r) => ({
+      merchant: r.merchant,
+      totalSpent: parseInt(r.total_spent || '0', 10),
+      count: parseInt(r.count || '0', 10),
+    }));
+  },
+
+  /**
+   * Find recent non-ignored transactions for a specific category within an optional date range.
+   *
+   * @param {{ categoryId: string, dateFrom?: Date, dateTo?: Date, limit?: number }} params
+   * @returns {Promise<Array>}
+   */
+  async findRecentByCategory({ categoryId, dateFrom, dateTo, limit = 6 }) {
+    const query = db('transactions as t')
+      .leftJoin('categories as c', 't.category_id', 'c.id')
+      .select('t.*', 'c.name as category_name', 'c.color as category_color')
+      .where('t.category_id', categoryId)
+      .where('t.is_ignored', false);
+
+    if (dateFrom) query.where('t.transaction_date', '>=', dateFrom);
+    if (dateTo) query.where('t.transaction_date', '<=', dateTo);
+
+    const rows = await query.orderBy('t.transaction_date', 'desc').limit(limit);
+    return attachSplitsToTransactions(rows);
+  },
 };
 
 module.exports = transactionRepository;

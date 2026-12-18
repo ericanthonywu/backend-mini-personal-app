@@ -12,8 +12,8 @@ const notificationController = {
     try {
       const { title, message } = req.body || {};
       const success = await notificationService.send({
-        title: title || '🧪 Tes Notifikasi BCA Expense Tracker',
-        message: message || `Notifikasi ntfy.sh berhasil terhubung pada ${new Date().toLocaleTimeString('id-ID')}`,
+        title: title || '🧪 Test Notification — BCA Expense Tracker',
+        message: message || `ntfy.sh notifications connected successfully at ${new Date().toLocaleTimeString('en-US')}`,
         priority: 'default',
         tags: ['white_check_mark', 'bell'],
       });

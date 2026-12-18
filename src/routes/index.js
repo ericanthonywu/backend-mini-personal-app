@@ -12,6 +12,7 @@ const budgetController = require('../controllers/budget.controller');
 const alertController = require('../controllers/alert.controller');
 const notificationController = require('../controllers/notification.controller');
 const splitController = require('../controllers/split.controller');
+const travelController = require('../controllers/travel.controller');
 
 const router = Router();
 
@@ -63,6 +64,11 @@ router.get('/budget/ai-summary', budgetController.getAiSummary);
 router.post('/budget/ai-advisor/chat', budgetController.chatWithAiAdvisor);
 router.get('/budget/calendar', budgetController.getCalendar);
 router.get('/budget', budgetController.getSummary);
+
+// Travel Mode & Analytics
+router.get('/travel/mode', travelController.getMode);
+router.patch('/travel/mode', ...travelController.updateMode);
+router.get('/travel/analytics', travelController.getAnalytics);
 
 // Notifications (ntfy.sh)
 router.post('/notifications/test', notificationController.test);

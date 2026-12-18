@@ -78,7 +78,7 @@ describe('Calendar Expense Service', () => {
       expect(result.mode).toBe('monthly');
       expect(result.year).toBe(2026);
       expect(result.month).toBe(10);
-      expect(result.monthName).toBe('Oktober');
+      expect(result.monthName).toBe('October');
       expect(result.totalSpent).toBe(1155000);
       expect(result.transactionCount).toBe(3);
       expect(result.activeDays).toBe(3);

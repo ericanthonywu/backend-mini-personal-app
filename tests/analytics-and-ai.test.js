@@ -33,7 +33,7 @@ describe('Notification and AI Services', () => {
       );
       expect(sendSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining('Total pengeluaran minggu ini: Rp 250.000'),
+          message: expect.stringContaining('Weekly spending so far: Rp 250.000'),
         })
       );
       sendSpy.mockRestore();
@@ -61,7 +61,7 @@ describe('Notification and AI Services', () => {
       );
       expect(sendSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining('Total pengeluaran minggu ini: Rp 500.000'),
+          message: expect.stringContaining('Weekly spending so far: Rp 500.000'),
         })
       );
       sendSpy.mockRestore();
@@ -93,7 +93,7 @@ describe('Notification and AI Services', () => {
     it('formats and dispatches budget status notification', async () => {
       const sendSpy = jest.spyOn(notificationService, 'send').mockResolvedValue(true);
       const result = await notificationService.notifyBudgetStatus({
-        period: 'Bulan',
+        period: 'Monthly',
         spent: 4500000,
         budget: 5000000,
         percentUsed: 90,
@@ -102,7 +102,7 @@ describe('Notification and AI Services', () => {
       expect(result).toBe(true);
       expect(sendSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: expect.stringContaining('Status Anggaran Bulan'),
+          title: expect.stringContaining('Monthly Budget Status'),
           message: expect.stringContaining('4.500.000'),
         })
       );
@@ -120,7 +120,7 @@ describe('Notification and AI Services', () => {
       const weekBounds = budgetService.resolvePeriodBounds('week');
       expect(weekBounds.dateFrom).toBeInstanceOf(Date);
       expect(weekBounds.dateTo).toBeInstanceOf(Date);
-      expect(weekBounds.label).toBe('Minggu Ini');
+      expect(weekBounds.label).toBe('This Week');
     });
 
     it('computes current week spent correctly via transactionRepository', async () => {
@@ -171,7 +171,7 @@ describe('Notification and AI Services', () => {
       });
 
       expect(response).toBeDefined();
-      expect(response.reply).toContain('Halo Eric');
+      expect(response.reply).toContain('Hi Eric');
       expect(Array.isArray(response.suggestions)).toBe(true);
 
       spy.mockRestore();

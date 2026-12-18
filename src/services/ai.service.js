@@ -3,7 +3,8 @@
 const env = require('../config/env');
 
 const FALLBACK_MODELS = [
-  env.GEMINI_MODEL || 'gemini-3.8-flash',
+  env.GEMINI_MODEL || 'gemini-4-hydrogen',
+  'gemini-4-hydrogen',
   'gemini-3.8-flash',
   'gemini-3.1-flash-lite',
   'gemini-2.5-flash',
@@ -153,10 +154,11 @@ ${rawEmailSnippet ? `Scraped Email Context Snippet: "${rawEmailSnippet.substring
 Available Categories in the user's budget app:
 ${categoryListStr}
 
-Common Indonesian context clues:
+Common Indonesian & travel context clues:
 - "GOPAY", "GRABFOOD", "SHOPEEFOOD", "STARBUCKS", "KFC", "MCDONALD", "KOPI", "BAKMI", "RESTORAN" -> Food
 - "TOKOPEDIA", "SHOPEE", "TIKTOK SHOP", "ZALORA", "BLIBLI" -> Online Shopping (or Online Groceries if specific grocery merchant)
 - "SUPERINDO", "ALFAMART", "INDOMARET", "HYPERMART", "FARMERS MARKET", "RANCH MARKET", "GRAND LUCKY", "HERO" -> Groceries (Offline Groceries or Online Groceries)
+- "GARUDA", "AIRASIA", "LION AIR", "BATIK AIR", "SINGAPORE AIR", "TRAVELOKA", "TIKET.COM", "AGODA", "BOOKING.COM", "AIRBNB", "HOTEL", "RESORT", "KAI", "WHOOSH", "AIRPORT", "LOUNGE", "DUTY FREE", "SUICA", "PASMO", "JR EAST" -> Travel
 - "PLN", "TELKOM", "INDIHOME", "BPJS", "PBB", "PULSA" -> Bills / Utilities
 - "SHELL", "PERTAMINA", "BLUEBIRD", "MAXIM", "KRL", "MRT", "PARKIR" -> Transport
 
@@ -167,7 +169,7 @@ Return a valid JSON object matching this schema:
   "categoryId": "<the exact matching category ID from the list, or null if no appropriate fit>",
   "categoryName": "<the exact name of the selected category>",
   "confidence": <number between 0.0 and 1.0 indicating confidence>,
-  "reasoning": "<short Indonesian or English explanation of why this category was selected>"
+  "reasoning": "<short English explanation of why this category was selected>"
 }`;
 
     try {
@@ -218,7 +220,7 @@ Return a valid JSON object matching this schema:
    */
   static async generateExpenseSummary(data) {
     const {
-      period = 'Bulan Ini',
+      period = 'This Month',
       totalSpent = 0,
       totalCount = 0,
       categoryBreakdown = [],
@@ -228,52 +230,52 @@ Return a valid JSON object matching this schema:
     } = data;
 
     const breakdownText = categoryBreakdown.map((c) =>
-      `- ${c.categoryName}: Rp ${Number(c.totalAmount || 0).toLocaleString('id-ID')} (${c.percentage || 0}%, ${c.transactionCount || 0} transaksi)`
-    ).join('\n') || 'Tidak ada data kategori.';
+      `- ${c.categoryName}: Rp ${Number(c.totalAmount || 0).toLocaleString('id-ID')} (${c.percentage || 0}%, ${c.transactionCount || 0} transactions)`
+    ).join('\n') || 'No category data.';
 
     const merchantsText = topMerchants.map((m) =>
-      `- ${m.merchant}: Rp ${Number(m.totalSpent || m.totalAmount || 0).toLocaleString('id-ID')} (${m.count} transaksi)`
-    ).join('\n') || 'Tidak ada data merchant.';
+      `- ${m.merchant}: Rp ${Number(m.totalSpent || m.totalAmount || 0).toLocaleString('id-ID')} (${m.count} transactions)`
+    ).join('\n') || 'No merchant data.';
 
     const recentText = recentTransactions.slice(0, 5).map((t) =>
-      `- ${t.merchant}: Rp ${Number(t.amount).toLocaleString('id-ID')} (${t.category_name || 'Tanpa Kategori'})`
-    ).join('\n') || 'Tidak ada transaksi terbaru.';
+      `- ${t.merchant}: Rp ${Number(t.amount).toLocaleString('id-ID')} (${t.category_name || 'Uncategorized'})`
+    ).join('\n') || 'No recent transactions.';
 
-    let budgetText = 'Batas anggaran belum diatur.';
+    let budgetText = 'No budget limit configured.';
     if (budget) {
       const budgetAmount = budget.budget || 0;
       const pct = budget.percentUsed || 0;
-      budgetText = `Batas Anggaran: Rp ${Number(budgetAmount).toLocaleString('id-ID')}, Terpakai: ${pct}% (${budget.isOverBudget ? 'OVER BUDGET' : 'Dalam Batas Aman'})`;
+      budgetText = `Budget Limit: Rp ${Number(budgetAmount).toLocaleString('id-ID')}, Used: ${pct}% (${budget.isOverBudget ? 'OVER BUDGET' : 'Within Limit'})`;
     }
 
-    const prompt = `You are a world-class personal finance advisor reviewing Indonesian BCA credit card expenses.
+    const prompt = `You are a world-class personal finance advisor reviewing BCA credit card expenses (in IDR / Rp).
 Review the following expense data for period "${period}":
 
-TOTAL PENGELUARAN: Rp ${Number(totalSpent).toLocaleString('id-ID')} (${totalCount} transaksi)
-STATUS BUDGET: ${budgetText}
+TOTAL SPENT: Rp ${Number(totalSpent).toLocaleString('id-ID')} (${totalCount} transactions)
+BUDGET STATUS: ${budgetText}
 
-BREAKDOWN PER KATEGORI:
+CATEGORY BREAKDOWN:
 ${breakdownText}
 
-TOP 5 MERCHANT DENGAN PENGELUARAN TERTINGGI:
+TOP 5 MERCHANTS BY SPEND:
 ${merchantsText}
 
-TRANSAKSI TERBARU:
+RECENT TRANSACTIONS:
 ${recentText}
 
 Please analyze this spending profile with financial acumen and return a JSON object with this exact structure:
 {
   "healthScore": "<'healthy' if spending is well within budget and reasonable, 'caution' if spending is close to budget (75-99%) or elevated, 'critical' if over budget or has excessive impulse spending>",
-  "summary": "<A 2-3 paragraph insightful, executive financial narrative written in professional, friendly Indonesian. Highlight main expense drivers, compare essentials vs discretionary, note any spending patterns, and summarize overall fiscal health>",
+  "summary": "<A 2-3 paragraph insightful, executive financial narrative written in clear, natural, friendly English. Highlight main expense drivers, compare essentials vs discretionary, note any spending patterns, and summarize overall financial health>",
   "keyInsights": [
-    "<Concise bullet point 1 on biggest spending driver or pattern>",
-    "<Concise bullet point 2 on budget consumption pace>",
-    "<Concise bullet point 3 on merchant frequency or habits>"
+    "<Concise English bullet point 1 on biggest spending driver or pattern>",
+    "<Concise English bullet point 2 on budget consumption pace>",
+    "<Concise English bullet point 3 on merchant frequency or habits>"
   ],
   "recommendations": [
-    "<Actionable, practical tip 1 to optimize spending next period>",
-    "<Actionable, practical tip 2 on specific high-cost category>",
-    "<Actionable, practical tip 3 on financial wellness>"
+    "<Actionable, practical English tip 1 to optimize spending next period>",
+    "<Actionable, practical English tip 2 on specific high-cost category>",
+    "<Actionable, practical English tip 3 on financial wellness>"
   ]
 }`;
 
@@ -281,7 +283,7 @@ Please analyze this spending profile with financial acumen and return a JSON obj
       const result = await this.callGemini(prompt, { json: true, temperature: 0.3 });
       return {
         healthScore: result.healthScore || 'healthy',
-        summary: result.summary || 'Pengeluaran berjalan normal.',
+        summary: result.summary || 'Your spending is on track.',
         keyInsights: Array.isArray(result.keyInsights) ? result.keyInsights : [],
         recommendations: Array.isArray(result.recommendations) ? result.recommendations : [],
         generatedAt: new Date().toISOString(),
@@ -290,19 +292,19 @@ Please analyze this spending profile with financial acumen and return a JSON obj
       console.error('[ai-service] Error generating expense summary:', err.message);
       // Fallback response so user always gets valuable info even if Gemini is unreachable
       const isOver = budget ? budget.isOverBudget : false;
-      const topCat = categoryBreakdown[0] ? categoryBreakdown[0].categoryName : 'Lainnya';
+      const topCat = categoryBreakdown[0] ? categoryBreakdown[0].categoryName : 'Others';
       return {
         healthScore: isOver ? 'critical' : 'healthy',
-        summary: `Total pengeluaran Anda untuk ${period} adalah Rp ${Number(totalSpent).toLocaleString('id-ID')} dengan total ${totalCount} transaksi. Pengeluaran terbesar didominasi oleh kategori ${topCat}. Selalu perhatikan rasio pengeluaran primer dan sekunder agar arus kas tetap sehat.`,
+        summary: `Your total spending for ${period} is Rp ${Number(totalSpent).toLocaleString('id-ID')} across ${totalCount} transactions. The largest spending category is ${topCat}. Keep an eye on the balance between essentials and discretionary spending to maintain healthy cash flow.`,
         keyInsights: [
-          `Total pengeluaran tercatat Rp ${Number(totalSpent).toLocaleString('id-ID')} dari ${totalCount} transaksi.`,
-          `Kategori pengeluaran terbesar adalah ${topCat}.`,
-          budget ? `Status anggaran berada pada ${budget.percentUsed}% pemakaian.` : 'Tetapkan target anggaran untuk pemantauan lebih baik.',
+          `Total recorded spending is Rp ${Number(totalSpent).toLocaleString('id-ID')} across ${totalCount} transactions.`,
+          `Your top spending category is ${topCat}.`,
+          budget ? `Budget utilization is currently at ${budget.percentUsed}%.` : 'Set a budget target for better tracking.',
         ],
         recommendations: [
-          'Evaluasi transaksi pada kategori teratas untuk efisiensi pengeluaran berkala.',
-          'Catat transaksi kecil harian yang sering kali terabaikan namun berakumulasi besar.',
-          'Prioritaskan pembayaran tagihan sebelum batas waktu untuk menghindari denda bunga.',
+          'Review transactions in your top category to spot easy recurring savings.',
+          'Watch small daily purchases that accumulate quickly over the month.',
+          'Pay your credit card balance before the due date to avoid interest charges.',
         ],
         generatedAt: new Date().toISOString(),
       };
@@ -320,7 +322,7 @@ Please analyze this spending profile with financial acumen and return a JSON obj
    */
   static async chatWithAdvisor({ userMessage, history = [], financialContext = {} }) {
     const {
-      period = 'Bulan Ini',
+      period = 'This Month',
       totalSpent = 0,
       totalCount = 0,
       categories = [],
@@ -330,97 +332,97 @@ Please analyze this spending profile with financial acumen and return a JSON obj
     } = financialContext;
 
     const breakdownText = (categories || [])
-      .map((c) => `- ${c.categoryName}: Rp ${Number(c.totalAmount || 0).toLocaleString('id-ID')} (${c.percentage || 0}%, ${c.transactionCount || 0} transaksi)`)
-      .join('\n') || 'Tidak ada data kategori.';
+      .map((c) => `- ${c.categoryName}: Rp ${Number(c.totalAmount || 0).toLocaleString('id-ID')} (${c.percentage || 0}%, ${c.transactionCount || 0} transactions)`)
+      .join('\n') || 'No category data.';
 
     const merchantsText = (topMerchants || [])
-      .map((m) => `- ${m.merchant}: Rp ${Number(m.totalSpent || m.totalAmount || 0).toLocaleString('id-ID')} (${m.count} transaksi)`)
-      .join('\n') || 'Tidak ada data merchant.';
+      .map((m) => `- ${m.merchant}: Rp ${Number(m.totalSpent || m.totalAmount || 0).toLocaleString('id-ID')} (${m.count} transactions)`)
+      .join('\n') || 'No merchant data.';
 
     const recentText = (recentTransactions || [])
       .slice(0, 15)
       .map((t) => {
-        const d = t.transaction_date ? new Date(t.transaction_date).toLocaleDateString('id-ID') : '';
-        return `- [${d}] ${t.merchant}: Rp ${Number(t.amount || 0).toLocaleString('id-ID')} (${t.category_name || 'Tanpa Kategori'})`;
+        const d = t.transaction_date ? new Date(t.transaction_date).toLocaleDateString('en-US') : '';
+        return `- [${d}] ${t.merchant}: Rp ${Number(t.amount || 0).toLocaleString('id-ID')} (${t.category_name || 'Uncategorized'})`;
       })
-      .join('\n') || 'Tidak ada transaksi terbaru.';
+      .join('\n') || 'No recent transactions.';
 
-    let budgetText = 'Batas anggaran belum diatur.';
+    let budgetText = 'No budget limits configured.';
     if (budgetSummary) {
       const w = budgetSummary.week;
       const m = budgetSummary.month;
       budgetText = `
-- Mingguan: Budget Rp ${Number(w?.budget || 0).toLocaleString('id-ID')}, Terpakai Rp ${Number(w?.realSpent || 0).toLocaleString('id-ID')} (${w?.percentUsed || 0}%, Sisa: Rp ${Number(w?.remaining || 0).toLocaleString('id-ID')}) [${w?.isOverBudget ? 'OVER BUDGET' : 'Aman'}]
-- Bulanan: Budget Rp ${Number(m?.budget || 0).toLocaleString('id-ID')}, Terpakai Rp ${Number(m?.realSpent || 0).toLocaleString('id-ID')} (${m?.percentUsed || 0}%, Sisa: Rp ${Number(m?.remaining || 0).toLocaleString('id-ID')}) [${m?.isOverBudget ? 'OVER BUDGET' : 'Aman'}]`.trim();
+- Weekly: Budget Rp ${Number(w?.budget || 0).toLocaleString('id-ID')}, Spent Rp ${Number(w?.realSpent || 0).toLocaleString('id-ID')} (${w?.percentUsed || 0}%, Remaining: Rp ${Number(w?.remaining || 0).toLocaleString('id-ID')}) [${w?.isOverBudget ? 'OVER BUDGET' : 'On Track'}]
+- Monthly: Budget Rp ${Number(m?.budget || 0).toLocaleString('id-ID')}, Spent Rp ${Number(m?.realSpent || 0).toLocaleString('id-ID')} (${m?.percentUsed || 0}%, Remaining: Rp ${Number(m?.remaining || 0).toLocaleString('id-ID')}) [${m?.isOverBudget ? 'OVER BUDGET' : 'On Track'}]`.trim();
     }
 
     let historyText = '';
     if (Array.isArray(history) && history.length > 0) {
-      historyText = '\nRIWAYAT PERCAKAPAN SEBELUMNYA:\n' +
+      historyText = '\nPREVIOUS CONVERSATION:\n' +
         history
           .slice(-6)
           .map((h) => `${h.role === 'user' ? 'Eric' : 'Advisor'}: ${h.content}`)
           .join('\n') + '\n';
     }
 
-    const prompt = `You are "Eric's AI Personal Financial Advisor" (Penasihat Keuangan Pribadi AI) for an Indonesian tech-savvy user named Eric, tracking his BCA credit card expenses.
+    const prompt = `You are "Eric's AI Personal Financial Advisor" for a tech-savvy user named Eric tracking his BCA credit card expenses (in IDR / Rp).
 
-=== DATA KEUANGAN TERKINI ===
-Periode Analisis: ${period}
-Total Pengeluaran: Rp ${Number(totalSpent).toLocaleString('id-ID')} (${totalCount} transaksi)
+=== CURRENT FINANCIAL DATA ===
+Analysis Period: ${period}
+Total Spending: Rp ${Number(totalSpent).toLocaleString('id-ID')} (${totalCount} transactions)
 
-STATUS ANGGARAN:
+BUDGET STATUS:
 ${budgetText}
 
-BREAKDOWN PER KATEGORI:
+CATEGORY BREAKDOWN:
 ${breakdownText}
 
-TOP MERCHANT PENGELUARAN:
+TOP MERCHANTS:
 ${merchantsText}
 
-15 TRANSAKSI TERAKHIR:
+LAST 15 TRANSACTIONS:
 ${recentText}
 ${historyText}
-PERTANYAAN / PESAN DARI ERIC:
+ERIC'S QUESTION / MESSAGE:
 "${userMessage}"
 
-=== PANDUAN MENJAWAB ===
-1. Bertindaklah sebagai financial advisor / wealth coach pribadi yang cerdas, ramah, solutif, dan suportif.
-2. Gunakan Bahasa Indonesia yang natural, santun, dan profesional (jangan kaku, gunakan kata sapaan 'kamu' atau 'Anda' yang akrab dan bersahabat).
-3. Selalu hubungkan jawabanmu dengan data riil pengeluaran di atas (sebutkan nominal, nama merchant, persentase kategori, atau sisa budget yang relevan jika sesuai konteks pertanyaan).
-4. Berikan saran praktis yang dapat langsung diterapkan (actionable advice), misalnya batasan pengeluaran harian, strategi meal prep, atau cara menahan godaan belanja online.
-5. Jika ditanya hal umum, tetap kaitkan dengan kondisi keuangannya saat ini.
-6. Sertakan 3 saran pertanyaan tindak lanjut yang relevan dan menarik untuk ditanyakan Eric selanjutnya.
+=== RESPONSE GUIDELINES ===
+1. Act as a sharp, warm, practical personal financial advisor and wealth coach.
+2. Always reply in clear, natural, conversational English.
+3. Ground every answer in the real spending data above (cite exact Rp amounts, merchant names, category percentages, or remaining budget where relevant).
+4. Provide actionable, practical advice Eric can apply immediately (e.g., daily spending caps, category adjustments, travel budgeting).
+5. Even for general questions, tie the answer back to Eric's current financial snapshot.
+6. Include 3 relevant, concise follow-up question suggestions in English.
 
-Format balasan dalam JSON murni:
+Return pure JSON:
 {
-  "reply": "<Jawaban lengkap Anda dalam format Markdown rapi, gunakan bullet point atau teks tebal jika membantu>",
+  "reply": "<Your full response formatted cleanly in Markdown using bullet points and bold text where helpful>",
   "suggestions": [
-    "<Saran pertanyaan lanjutan 1>",
-    "<Saran pertanyaan lanjutan 2>",
-    "<Saran pertanyaan lanjutan 3>"
+    "<Follow-up suggestion 1>",
+    "<Follow-up suggestion 2>",
+    "<Follow-up suggestion 3>"
   ]
 }`;
 
     try {
       const result = await this.callGemini(prompt, { json: true, temperature: 0.3 });
       return {
-        reply: result.reply || 'Maaf, saya belum bisa memberikan analisis spesifik saat ini.',
+        reply: result.reply || 'Sorry, I could not generate a specific analysis right now.',
         suggestions: Array.isArray(result.suggestions) && result.suggestions.length > 0 ? result.suggestions.slice(0, 4) : [
-          'Bagaimana cara menghemat pengeluaran minggu ini?',
-          'Berapa sisa budget bulanan saya?',
-          'Kategori apa yang paling banyak pengeluarannya?'
+          'How can I save more this week?',
+          'How much monthly budget do I have left?',
+          'Which category has the highest spending?'
         ],
         timestamp: new Date().toISOString(),
       };
     } catch (err) {
       console.error('[ai-service] Error during advisor chat:', err.message);
       return {
-        reply: `Halo Eric! Berdasarkan data keuangan saat ini, total pengeluaranmu pada periode ini adalah Rp ${Number(totalSpent).toLocaleString('id-ID')} dari ${totalCount} transaksi. Kategori pengeluaran terbesar adalah ${categories[0]?.categoryName || 'Food'}. Silakan tanyakan hal spesifik seputar anggaran atau merchant tertentu.`,
+        reply: `Hi Eric! Based on your current data, your total spending for this period is Rp ${Number(totalSpent).toLocaleString('id-ID')} across ${totalCount} transactions. Your top category is ${categories[0]?.categoryName || 'Food'}. Feel free to ask anything specific about your budget or merchants.`,
         suggestions: [
-          'Bagaimana status budget bulanan saya?',
-          'Merchant mana yang paling sering saya kunjungi?',
-          'Berapa alokasi harian yang aman untuk sisa bulan ini?'
+          'How is my monthly budget looking?',
+          'Which merchants do I spend the most at?',
+          'What is a safe daily spend for the rest of the month?'
         ],
         timestamp: new Date().toISOString(),
       };

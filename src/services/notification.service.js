@@ -102,7 +102,8 @@ class NotificationService {
 
     const amountStr = formatIDR(transaction.amount);
     const merchant = transaction.merchant || 'BCA Merchant';
-    const category = categoryName || transaction.category_name || 'Tanpa Kategori';
+    const category = categoryName || transaction.category_name || 'Uncategorized';
+    const isTravel = category.toLowerCase() === 'travel';
     const isLarge = Number(transaction.amount || 0) >= 1000000;
 
     let weeklySpent = null;
@@ -125,7 +126,7 @@ class NotificationService {
     let dateStr = '';
     if (transaction.transaction_date || transaction.transactionDate) {
       const d = new Date(transaction.transaction_date || transaction.transactionDate);
-      dateStr = d.toLocaleDateString('id-ID', {
+      dateStr = d.toLocaleDateString('en-US', {
         timeZone: 'Asia/Jakarta',
         day: 'numeric',
         month: 'short',
@@ -135,17 +136,21 @@ class NotificationService {
       });
     }
 
-    const title = `💳 Transaksi Baru: ${merchant}`;
+    const title = isTravel
+      ? `✈️ Travel Expense: ${merchant}`
+      : `💳 New Transaction: ${merchant}`;
     let message = `${amountStr} • ${category}`;
     if (dateStr) {
       message += `\n🕒 ${dateStr} WIB`;
     }
     if (typeof weeklySpent === 'number') {
-      message += `\n📊 Total pengeluaran minggu ini: ${formatIDR(weeklySpent)}`;
+      message += `\n📊 Weekly spending so far: ${formatIDR(weeklySpent)}`;
     }
 
     const priority = isLarge ? 'high' : 'default';
-    const tags = isLarge ? ['warning', 'money_with_wings', 'credit_card'] : ['credit_card', 'moneybag'];
+    const tags = isTravel
+      ? ['airplane', 'credit_card']
+      : (isLarge ? ['warning', 'money_with_wings', 'credit_card'] : ['credit_card', 'moneybag']);
 
     return this.send({
       title,
@@ -164,16 +169,16 @@ class NotificationService {
   static async notifyBudgetStatus(budgetData) {
     if (!budgetData) return false;
 
-    const { period = 'Bulan', spent, budget, percentUsed, isOverBudget } = budgetData;
+    const { period = 'Monthly', spent, budget, percentUsed, isOverBudget } = budgetData;
     const spentStr = formatIDR(spent);
     const budgetStr = formatIDR(budget);
 
     const title = isOverBudget
-      ? `⚠️ Anggaran ${period} Ini Terlampaui!`
-      : `🔔 Status Anggaran ${period}`;
+      ? `⚠️ ${period} Budget Exceeded!`
+      : `🔔 ${period} Budget Status`;
 
-    const message = `Terpakai: ${spentStr} / ${budgetStr} (${percentUsed}%)\n` +
-      (isOverBudget ? 'Pengeluaran telah melebihi batas anggaran.' : 'Pantau pengeluaran Anda agar tetap aman.');
+    const message = `Spent: ${spentStr} / ${budgetStr} (${percentUsed}%)\n` +
+      (isOverBudget ? 'Your spending has exceeded the budget limit.' : 'Keep an eye on your spending to stay on track.');
 
     const priority = isOverBudget ? 'high' : (percentUsed >= 80 ? 'default' : 'low');
     const tags = isOverBudget ? ['rotating_light', 'chart_with_upwards_trend'] : ['bell', 'bar_chart'];

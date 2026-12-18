@@ -2,6 +2,7 @@ const transactionRepository = require('../repositories/transaction.repository');
 const categoryRepository = require('../repositories/category.repository');
 const aiService = require('./ai.service');
 const notificationService = require('./notification.service');
+const travelService = require('./travel.service');
 const AppError = require('../utils/app-error');
 
 /**
@@ -62,8 +63,9 @@ const transactionService = {
   async create(data) {
     const merchant = data.merchant.trim();
     const transactionType = data.transactionType || 'Manual';
+    const hasCustomNotes = Boolean(data.notes && data.notes.trim());
     // Mirror the email-parsed convention: "MERCHANT - TRANSACTION_TYPE"
-    const notes = data.notes && data.notes.trim()
+    let notes = hasCustomNotes
       ? data.notes.trim()
       : `${merchant} - ${transactionType}`;
 
@@ -72,20 +74,35 @@ const transactionService = {
       const cat = await categoryRepository.findById(categoryId);
       if (!cat) throw new AppError('Category not found', 400);
     } else {
+      let travelMode = null;
       try {
-        const allCategories = await categoryRepository.findAll();
-        const aiResult = await aiService.categorizeTransaction({
-          merchant,
-          amount: data.amount,
-          transactionType,
-          notes,
-          categories: allCategories,
-        });
-        if (aiResult && aiResult.categoryId) {
-          categoryId = aiResult.categoryId;
+        travelMode = await travelService.getTravelMode();
+      } catch (tmErr) {
+        console.warn('[transaction-service] Could not read travel mode setting:', tmErr.message);
+      }
+
+      if (travelMode && travelMode.enabled && travelMode.categoryId) {
+        // Travel Mode active — assign directly to Travel and bypass AI auto-categorization
+        categoryId = travelMode.categoryId;
+        if (!hasCustomNotes && travelMode.tripName) {
+          notes = `[${travelMode.tripName}] ${notes}`;
         }
-      } catch (aiErr) {
-        console.warn('[transaction-service] AI auto-categorization skipped for manual transaction:', aiErr.message);
+      } else {
+        try {
+          const allCategories = await categoryRepository.findAll();
+          const aiResult = await aiService.categorizeTransaction({
+            merchant,
+            amount: data.amount,
+            transactionType,
+            notes,
+            categories: allCategories,
+          });
+          if (aiResult && aiResult.categoryId) {
+            categoryId = aiResult.categoryId;
+          }
+        } catch (aiErr) {
+          console.warn('[transaction-service] AI auto-categorization skipped for manual transaction:', aiErr.message);
+        }
       }
     }
 
