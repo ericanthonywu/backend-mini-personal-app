@@ -44,7 +44,7 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
   });
 
   describe('budgetService.getWidgetSummary', () => {
-    it('returns compact WIB summary with today, week, month, creditCard, and alertCount (< 500 bytes)', async () => {
+    it('returns compact WIB summary with today, week, month, creditCard, alertCount, and recentTransactions (< 1 KB)', async () => {
       env.WEEKLY_BUDGET = 2000000;
       env.MONTHLY_BUDGET = 8000000;
 
@@ -55,6 +55,10 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
         .mockResolvedValueOnce(4200000)  // month
         .mockResolvedValueOnce(2540000); // creditCard
       const alertSpy = jest.spyOn(alertRepository, 'countUnresolved').mockResolvedValue(2);
+      const recentSpy = jest.spyOn(transactionRepository, 'findRecentNonIgnored').mockResolvedValue([
+        { merchant: 'SHOPEEFOOD VERY LONG MERCHANT NAME', amount: 42000, date: '18/12' },
+        { merchant: 'STARBUCKS', amount: 65000, date: '17/12' },
+      ]);
 
       const summary = await budgetService.getWidgetSummary();
 
@@ -63,6 +67,7 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
         expect(call[2]).toBe(true); // excludeIgnored = true
       }
       expect(alertSpy).toHaveBeenCalledTimes(1);
+      expect(recentSpy).toHaveBeenCalledWith(4);
 
       expect(summary).toEqual({
         today: { realSpent: 125000 },
@@ -70,11 +75,15 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
         month: { realSpent: 4200000, budget: 8000000, percentUsed: 53, isOverBudget: false },
         creditCard: { realSpent: 2540000, budget: 8000000, percentUsed: 32, isOverBudget: false },
         alertCount: 2,
+        recentTransactions: [
+          { merchant: 'SHOPEEFOOD VERY LO', amount: 42000, date: '18/12' },
+          { merchant: 'STARBUCKS', amount: 65000, date: '17/12' },
+        ],
         updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/),
       });
 
       const payloadSize = Buffer.byteLength(JSON.stringify(summary), 'utf8');
-      expect(payloadSize).toBeLessThan(500);
+      expect(payloadSize).toBeLessThan(1024);
     });
 
     it('caps percentUsed at 100 and flags isOverBudget when spending exceeds budget', async () => {
@@ -88,6 +97,7 @@ describe('Garmin Widget Summary (GET /api/widget/summary)', () => {
         .mockResolvedValueOnce(6200000)
         .mockResolvedValueOnce(5000000);
       jest.spyOn(alertRepository, 'countUnresolved').mockResolvedValue(0);
+      jest.spyOn(transactionRepository, 'findRecentNonIgnored').mockResolvedValue([]);
 
       const summary = await budgetService.getWidgetSummary();
 

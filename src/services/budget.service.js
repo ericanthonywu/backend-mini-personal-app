@@ -118,12 +118,13 @@ const budgetService = {
     const { monthStart, monthEnd } = budgetService.getCurrentMonthRange();
     const { ccStart, ccEnd } = budgetService.getCreditCardCycleRange();
 
-    const [todayReal, weekReal, monthReal, ccReal, alertCount] = await Promise.all([
+    const [todayReal, weekReal, monthReal, ccReal, alertCount, recentTransactions] = await Promise.all([
       transactionRepository.sumAmount(todayStart, todayEnd, true),
       transactionRepository.sumAmount(weekStart, weekEnd, true),
       transactionRepository.sumAmount(monthStart, monthEnd, true),
       transactionRepository.sumAmount(ccStart, ccEnd, true),
       alertRepository.countUnresolved(),
+      transactionRepository.findRecentNonIgnored(4),
     ]);
 
     return {
@@ -132,6 +133,11 @@ const budgetService = {
       month: buildWidgetPeriod(monthReal, env.MONTHLY_BUDGET),
       creditCard: buildWidgetPeriod(ccReal, env.MONTHLY_BUDGET),
       alertCount,
+      recentTransactions: recentTransactions.map((tx) => ({
+        merchant: String(tx.merchant || 'Unknown').trim().slice(0, 18),
+        amount: tx.amount,
+        date: tx.date,
+      })),
       updatedAt: today.format(),
     };
   },

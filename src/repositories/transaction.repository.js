@@ -300,6 +300,32 @@ const transactionRepository = {
   },
 
   /**
+   * Get compact latest non-ignored transactions ordered by transaction_date DESC (net of splits).
+   * Used by lightweight smartwatch widget summary endpoint.
+   *
+   * @param {number} [limit=4]
+   * @returns {Promise<Array<{ merchant: string, amount: number, date: string }>>}
+   */
+  async findRecentNonIgnored(limit = 4) {
+    const rows = await db('transactions as t')
+      .leftJoin(getSplitsSubquery(), 't.id', 'ts.transaction_id')
+      .where('t.is_ignored', false)
+      .select(
+        't.merchant',
+        't.transaction_date',
+        db.raw('GREATEST(0, t.amount - COALESCE(ts.total_split, 0))::integer as net_amount')
+      )
+      .orderBy('t.transaction_date', 'desc')
+      .limit(limit);
+
+    return rows.map((r) => ({
+      merchant: r.merchant || 'Unknown',
+      amount: parseInt(r.net_amount || '0', 10),
+      date: moment.tz(r.transaction_date, TZ).format('DD/MM'),
+    }));
+  },
+
+  /**
    * Get daily spending totals for a date range, net of splits.
    *
    * @param {Date} dateFrom
